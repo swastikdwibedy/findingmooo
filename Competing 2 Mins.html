@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Finding Moooo</title>
+<style>
+  :root{
+    --bg:#0f1226; --panel:#14173a; --accent:#8b5cf6; --accent-2:#22d3ee;
+    --good:#16a34a; --bad:#ef4444; --text:#e5e7eb; --muted:#94a3b8; --grid:#11142e;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:Inter, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans";
+    background:
+      radial-gradient(1200px 600px at 10% -10%, #1b1e43 10%, transparent 60%),
+      radial-gradient(1000px 600px at 110% 0%, #14173a 10%, transparent 60%),
+      linear-gradient(180deg, #0a0d22, #070917 60%, #050612);
+    color:var(--text);
+    min-height:100svh; display:flex; align-items:center; justify-content:center; padding:24px;
+  }
+  .app{ width:min(1100px, 100%); display:grid; grid-template-columns: 380px 1fr; gap:24px; }
+  @media (max-width: 980px){ .app{grid-template-columns:1fr} }
+  .card{
+    background:linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+    border:1px solid rgba(255,255,255,0.06);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35), inset 0 0 0 1px rgba(255,255,255,0.04);
+    border-radius:20px; padding:20px; backdrop-filter: blur(6px);
+    min-height:600px; /* ensure background covers summary table */
+  }
+  h1{
+    margin:0 0 10px; text-align:center; letter-spacing:.5px; font-weight:800;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip:text; background-clip:text; color:transparent; font-size:32px;
+  }
+  .subtitle{ text-align:center; color:var(--muted); font-size:14px; margin-bottom:10px }
+  .panel{ display:grid; gap:12px }
+  .status{ display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; margin:12px 0 4px }
+  .status .tile{ background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:12px; padding:10px; text-align:center }
+  .label{ color:var(--muted); font-size:12px } .value{ font-size:20px; font-weight:800; margin-top:6px }
+  .instructions{ color:var(--muted); font-size:14px; line-height:1.55 }
+  .highlight{ color:#a5b4fc; font-weight:700 }
+  .footer{ display:flex; gap:10px; justify-content:center; margin-top:8px; flex-wrap:wrap }
+  .btn{ border:none; background:linear-gradient(90deg, var(--accent), var(--accent-2)); color:#0a0d22; font-weight:800; padding:12px 16px; border-radius:12px; cursor:pointer; transition:.15s transform ease, .2s filter ease; }
+  .btn.secondary{ background:transparent; color:var(--text); border:1px solid rgba(255,255,255,0.12) }
+  .btn:active{ transform: translateY(1px) }
+  .kbd{ font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono","Courier New", monospace; border:1px solid rgba(255,255,255,0.18); background:rgba(255,255,255,0.06); padding:2px 6px; border-radius:6px; font-size:12px }
+
+  /* GRID */
+  .game{ display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; background:var(--grid); padding:10px; border-radius:16px; border:1px solid rgba(255,255,255,0.06) }
+  .cell{
+    position:relative; aspect-ratio:1/1; border-radius:12px; overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+    background:#0b0e23; border:2px solid rgba(255,255,255,0.12);
+    transition: background-color .2s ease, transform .08s ease, border-color .2s ease, box-shadow .2s ease;
+    user-select:none;
+  }
+  .cell.green{ background: rgba(16,185,129,.18); border-color: rgba(16,185,129,.75); box-shadow: inset 0 0 0 2px rgba(16,185,129,.55), 0 0 18px rgba(34,197,94,.28); }
+  .cell.red{   background: rgba(239,68,68,.18); border-color: rgba(239,68,68,.75); box-shadow: inset 0 0 0 2px rgba(239,68,68,.55), 0 0 18px rgba(239,68,68,.28); }
+  .emoji{ font-size: clamp(34px, 7vw, 64px); filter: drop-shadow(0 6px 10px rgba(0,0,0,.25)) }
+  .flash{ animation: pop .18s ease; } @keyframes pop{ from{ transform: scale(.9) } to { transform: scale(1) } }
+
+  /* Summary */
+  table{ width:100%; border-collapse:collapse; overflow:hidden; border-radius:12px; margin-top:10px }
+  thead th{ background:rgba(255,255,255,0.06); color:#e2e8f0; font-weight:700; font-size:13px; padding:10px; border-bottom:1px solid rgba(255,255,255,0.06) }
+  tbody td{ padding:10px; border-bottom:1px solid rgba(255,255,255,0.06); color:#cbd5e1; font-size:14px; text-align:center }
+  tbody tr:last-child td{ border-bottom:none }
+  .banner{ padding:10px; border-radius:12px; text-align:center; margin-top:8px; font-weight:700 }
+  .good{ background: rgba(34,197,94,.12); border:1px solid rgba(34,197,94,.35); color:#86efac }
+  .bad { background: rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.35); color:#fca5a5 }
+  .warn{ background: rgba(250,204,21,.12); border:1px solid rgba(250,204,21,.45); color:#fde68a }
+  .blink{ animation: blink 1s steps(2, start) infinite; } @keyframes blink{ to { visibility:hidden } }
+  .hidden{ display:none !important; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- Left panel -->
+    <div class="card">
+      <h1>Finding Moooo</h1>
+      <div class="subtitle">Press <span class="kbd">Space</span> when <span class="highlight">all GREEN</span> cells show a cow 🐮</div>
+
+      <div class="panel">
+        <div class="status">
+          <div class="tile"><div class="label">Round</div><div id="round" class="value">–</div></div>
+          <!-- Time tile present but hidden -->
+          <div class="tile hidden"><div class="label">Time Left</div><div id="time" class="value">–</div></div>
+          <div class="tile"><div class="label">Score</div><div id="score" class="value">0</div></div>
+        </div>
+
+        <div class="instructions">
+          • Each round shows <b>16 flashes</b> (2.5s each) ≈ <b>40s</b> per cycle.<br/>
+          • Round 1: <b>3</b> green cells (fixed). Round 2: <b>5</b> green cells (fixed).<br/>
+          • Round 3: <b>5</b> green cells that change every <b>2</b> flashes.<br/>
+          • Some non-target flashes show cows in <i>some</i> green cells (partial decoys). Score only when <b>all</b> green cells are 🐮.
+        </div>
+
+        <div class="footer">
+          <button id="startBtn" class="btn">Start Game</button>
+          <button id="nextRoundBtn" class="btn secondary hidden">Start Next Round</button>
+          <button id="restartBtn" class="btn secondary" disabled>Restart</button>
+        </div>
+
+        <div id="summary" style="display:none; margin-top:6px">
+          <div id="finalBanner" class="banner good">Great job!</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Round</th><th>Green Cells</th><th>Targets</th><th>Hits</th><th>Misses</th><th>False Alarms</th><th>Accuracy</th>
+              </tr>
+            </thead>
+            <tbody id="summaryBody"></tbody>
+          </table>
+          <div class="footer" style="margin-top:12px">
+            <button id="playAgain" class="btn">Play Again</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Game board -->
+    <div id="boardCard" class="card">
+      <div id="board" class="game" aria-live="polite" aria-label="Game board"></div>
+      <div id="hint" class="subtitle" style="text-align:center; margin-top:10px">
+        Press <span class="kbd">Space</span> when every green box shows a 🐮
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const board = document.getElementById('board');
+  const boardCard = document.getElementById('boardCard');
+  const roundEl = document.getElementById('round');
+  const timeEl = document.getElementById('time'); // present but hidden
+  const scoreEl = document.getElementById('score');
+  const startBtn = document.getElementById('startBtn');
+  const nextRoundBtn = document.getElementById('nextRoundBtn');
+  const restartBtn = document.getElementById('restartBtn');
+
+  const summaryEl = document.getElementById('summary');
+  const summaryBody = document.getElementById('summaryBody');
+  const finalBanner = document.getElementById('finalBanner');
+  const playAgainBtn = document.getElementById('playAgain');
+  const hint = document.getElementById('hint');
+
+  // Build 3x3 grid
+  const cells = [];
+  for (let i=0;i<9;i++){
+    const c = document.createElement('div');
+    c.className = 'cell red';
+    c.dataset.index = i;
+    const span = document.createElement('span');
+    span.className = 'emoji';
+    span.textContent = '❔';
+    c.appendChild(span);
+    board.appendChild(c);
+    cells.push(c);
+  }
+
+  // Emojis
+  const COW = '🐮';
+  const DISTRACTORS = ['🐶','🐱','🐷','🐵','🐸','🦁','🐔','🐼','🦊','🐻','🐯','🐹','🐰','🦉','🦄','🐨'];
+
+  // Game constants
+  const ROUNDS = [
+    { id: 1, greens: 3, changing: false, targetsPlanned: 2 },
+    { id: 2, greens: 5, changing: false, targetsPlanned: 3 },
+    { id: 3, greens: 5, changing: true,  targetsPlanned: 3 } // change greens every 2 flashes
+  ];
+  const FLASH_MS = 2500;         // 2.5 seconds per flash
+  const FLASHES_PER_ROUND = 16;  // 40s cycles
+
+  // Behavior flags
+  const AUTO_STOP = true;   // stop after 16 flashes
+  const SHOW_TIMER = false; // keep timer hidden
+
+  // State
+  const SEED_BASE = 1337;
+  let seed = SEED_BASE;
+  let currentRoundIdx = -1;
+  let flashTimer = null;
+  let flashIndex = 0;
+  let canPressThisFlash = true;
+  let schedule = []; // precomputed frames
+
+  const stats = [
+    { round: 1, greens: 3, targets: 0, hits: 0, misses: 0, falseAlarms: 0 },
+    { round: 2, greens: 5, targets: 0, hits: 0, misses: 0, falseAlarms: 0 },
+    { round: 3, greens: 5, targets: 0, hits: 0, misses: 0, falseAlarms: 0 },
+  ];
+  let totalScore = 0;
+
+  // Seeded RNG (LCG)
+  function rnd(){ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+  function randInt(n){ return Math.floor(rnd()*n); }
+
+  function shuffledBySeed(arr){
+    const a = arr.slice();
+    for(let i=a.length-1;i>0;i--){
+      const j = Math.floor(rnd()*(i+1));
+      [a[i],a[j]]=[a[j],a[i]];
+    }
+    return a;
+  }
+
+  const sample = (arr, k) => {
+    const a = arr.slice();
+    const out = [];
+    for (let i=0;i<k;i++){
+      const j = Math.floor(rnd()*a.length);
+      out.push(a[j]);
+      a.splice(j,1);
+    }
+    return out;
+  };
+
+  const setCellGreenSet = (greenIdxSet) => {
+    cells.forEach((c, idx) => {
+      c.classList.toggle('green', greenIdxSet.has(idx));
+      c.classList.toggle('red', !greenIdxSet.has(idx));
+    });
+  };
+
+  const resetBoardEmojis = () => {
+    cells.forEach(c => c.firstElementChild.textContent = '❔');
+  };
+
+  // Evenly distribute K targets across N flashes
+  function evenlySpacedTargets(N, K){
+    if (K<=0) return [];
+    const positions = [];
+    const step = N / (K+1);
+    for (let i=1;i<=K;i++){
+      positions.push(Math.round(i*step)-1);
+    }
+    const uniq = Array.from(new Set(positions.map(p => Math.max(0, Math.min(N-1, p)))));
+    let cursor = 0;
+    while (uniq.length < K){
+      if (!uniq.includes(cursor)) uniq.push(cursor);
+      cursor++;
+    }
+    uniq.sort((a,b)=>a-b);
+    return uniq;
+  }
+
+  // Build deterministic schedule
+  function buildSchedule(){
+    schedule = [];
+    const allIdx = Array.from({length:9}, (_,i)=>i);
+
+    ROUNDS.forEach((spec) => {
+      let greenSet = new Set(sample(allIdx, spec.greens));
+      const roundPlan = [];
+      const targetPositions = evenlySpacedTargets(FLASHES_PER_ROUND, spec.targetsPlanned);
+
+      for (let f=0; f<FLASHES_PER_ROUND; f++){
+        if (spec.changing && (f % 2 === 0)){ // change every 2 flashes
+          greenSet = new Set(sample(allIdx, spec.greens));
+        }
+        const isTarget = targetPositions.includes(f);
+        const frame = { greenSet: new Set(greenSet), isTarget, emojis: [] };
+
+        // Emoji layout
+        const cycle = shuffledBySeed(DISTRACTORS);
+
+        // RED cells: distractors
+        for (let i=0;i<9;i++){
+          if (!greenSet.has(i)) frame.emojis[i] = cycle[i % cycle.length];
+        }
+
+        if (isTarget){
+          // All green cells are cows
+          greenSet.forEach(i => { frame.emojis[i] = COW; });
+        } else {
+          // NON-TARGET: partial cows (0..greens-1)
+          const gIdx = Array.from(greenSet);
+          let partialCount = spec.greens === 1 ? 0 : randInt(spec.greens);
+          if (partialCount === spec.greens) partialCount = spec.greens - 1;
+          const partial = new Set(sample(gIdx, partialCount));
+          gIdx.forEach(i => {
+            frame.emojis[i] = partial.has(i) ? COW : cycle[i % cycle.length];
+          });
+        }
+
+        roundPlan.push(frame);
+      }
+      schedule.push(roundPlan);
+    });
+  }
+
+  function showFrame(frame){
+    setCellGreenSet(frame.greenSet);
+    cells.forEach((cell, idx) => {
+      const span = cell.firstElementChild;
+      span.textContent = frame.emojis[idx];
+      cell.classList.add('flash');
+      setTimeout(()=>cell.classList.remove('flash'), 160);
+    });
+  }
+
+  function startRound(idx){
+    currentRoundIdx = idx;
+    const spec = ROUNDS[currentRoundIdx];
+    roundEl.textContent = `${spec.id} / 3`;
+    flashIndex = 0;
+    canPressThisFlash = true;
+
+    // Hide Next Round during play
+    nextRoundBtn.classList.add('hidden');
+    nextRoundBtn.disabled = true;
+    hint.classList.remove('blink');
+
+    // Stats bookkeeping
+    const s = stats[currentRoundIdx];
+    s.greens = spec.greens;
+    s.targets = schedule[idx].filter(fr => fr.isTarget).length;
+
+    const doFlash = () => {
+      const frame = schedule[idx][flashIndex];
+      showFrame(frame);
+      canPressThisFlash = true;
+
+      flashTimer = setTimeout(() => {
+        // If it was a target and user did NOT press -> record a MISS
+        if (frame.isTarget && canPressThisFlash){
+          const s = stats[currentRoundIdx];
+          if ((s.hits + s.misses) < s.targets){
+            s.misses += 1;
+            flashFeedback('miss');
+          }
+        }
+
+        flashIndex++;
+        if (flashIndex >= FLASHES_PER_ROUND){
+          if (AUTO_STOP){
+            endRound();
+            return;
+          } else {
+            flashIndex = 0; // (not used now; AUTO_STOP true)
+          }
+        } else {
+          doFlash();
+        }
+      }, FLASH_MS);
+    };
+    doFlash();
+  }
+
+  function endRound(){
+    clearTimeout(flashTimer);
+
+    if (currentRoundIdx < ROUNDS.length - 1){
+      hint.classList.add('blink');
+      // Show Next Round after the round ends
+      nextRoundBtn.classList.remove('hidden');
+      nextRoundBtn.disabled = false;
+    } else {
+      finishGame();
+    }
+  }
+
+  function finishGame(){
+    const total = stats.reduce((acc, s) => {
+      acc.targets += s.targets;
+      acc.hits += Math.min(s.hits, s.targets);
+      acc.misses += Math.min(s.misses, s.targets - Math.min(s.hits, s.targets));
+      acc.falseAlarms += s.falseAlarms || 0;
+      return acc;
+    }, {targets:0,hits:0,misses:0,falseAlarms:0});
+
+    // Hide grid so summary is unobstructed
+    boardCard.classList.add('hidden');
+
+    summaryBody.innerHTML = '';
+    stats.forEach((s, i) => {
+      const denom = s.hits + s.misses; // accuracy ignores false alarms
+      const acc = denom > 0 ? Math.round((s.hits/denom)*100) : 0;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${i+1}</td><td>${s.greens}</td><td>${s.targets}</td>
+        <td>${s.hits}</td><td>${s.misses}</td><td>${s.falseAlarms || 0}</td><td>${acc}%</td>
+      `;
+      summaryBody.appendChild(tr);
+    });
+
+    const overallDenom = total.hits + total.misses;
+    const overallAcc = overallDenom > 0 ? Math.round((total.hits/overallDenom)*100) : 0;
+    finalBanner.textContent = `Total Score: ${totalScore} | Overall Accuracy: ${overallAcc}%`;
+    finalBanner.className = 'banner ' + (overallAcc >= 60 ? 'good' : 'bad');
+
+    summaryEl.style.display = 'block';
+    restartBtn.disabled = false;
+    startBtn.disabled = true;
+    roundEl.textContent = 'Done';
+    timeEl.textContent = '—';
+    hint.classList.remove('blink');
+  }
+
+  // Space input
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space'){
+      e.preventDefault();
+      onSpacePress();
+    }
+  });
+
+  function onSpacePress(){
+    if (currentRoundIdx < 0 || currentRoundIdx >= ROUNDS.length) return;
+    if (!canPressThisFlash) return;
+
+    canPressThisFlash = false;
+
+    const frame = schedule[currentRoundIdx][flashIndex];
+    const s = stats[currentRoundIdx];
+
+    if (frame && frame.isTarget){
+      // Hit: cap hits to planned targets
+      if (s.hits < s.targets){
+        s.hits += 1;
+        totalScore += 1;
+        scoreEl.textContent = String(totalScore);
+      }
+      flashFeedback('hit');
+    } else {
+      s.falseAlarms = (s.falseAlarms || 0) + 1;
+      flashFeedback('false');
+    }
+  }
+
+  function flashFeedback(kind){
+    let cls = 'good', text = 'Hit! +1';
+    if (kind === 'false'){ cls = 'bad'; text = 'False Alarm'; }
+    else if (kind === 'miss'){ cls = 'warn'; text = 'Miss'; }
+
+    const banner = document.createElement('div');
+    banner.className = 'banner ' + cls;
+    banner.style.position = 'fixed';
+    banner.style.left = '50%';
+    banner.style.top = '20px';
+    banner.style.transform = 'translateX(-50%)';
+    banner.style.zIndex = 9999;
+    banner.textContent = text;
+    document.body.appendChild(banner);
+    setTimeout(() => banner.remove(), 700);
+  }
+
+  function resetGame(){
+    clearTimeout(flashTimer);
+    currentRoundIdx = -1;
+    roundEl.textContent = '—';
+    totalScore = 0;
+    scoreEl.textContent = '0';
+    stats.forEach((s,i) => { s.targets=0; s.hits=0; s.misses=0; s.falseAlarms=0; s.greens = ROUNDS[i].greens; });
+
+    seed = SEED_BASE; // deterministic each run
+    buildSchedule();
+
+    summaryEl.style.display = 'none';
+    startBtn.disabled = false;
+    restartBtn.disabled = true;
+    nextRoundBtn.classList.add('hidden');
+    boardCard.classList.remove('hidden');
+    resetBoardEmojis();
+    cells.forEach(c => { c.classList.remove('green'); c.classList.add('red'); });
+    hint.classList.remove('blink');
+    timeEl.textContent = '—';
+  }
+
+  startBtn.addEventListener('click', () => {
+    startBtn.disabled = true;
+    restartBtn.disabled = true;
+    summaryEl.style.display = 'none';
+    resetBoardEmojis();
+    startRound(0);
+  });
+
+  nextRoundBtn.addEventListener('click', () => {
+    // proceed to next round when user is ready
+    nextRoundBtn.disabled = true;
+    nextRoundBtn.classList.add('hidden');
+    hint.classList.remove('blink');
+    startRound(currentRoundIdx + 1);
+  });
+
+  restartBtn.addEventListener('click', resetGame);
+  playAgainBtn.addEventListener('click', resetGame);
+
+  // Click board to simulate Space (optional)
+  board.addEventListener('click', () => onSpacePress());
+
+  // Init
+  buildSchedule();
+
+  // Hide timer tile entirely if SHOW_TIMER is false
+  if (!SHOW_TIMER){
+    const tile = timeEl?.closest('.tile');
+    if (tile) tile.classList.add('hidden');
+  }
+})();
+</script>
+</body>
+</html>
